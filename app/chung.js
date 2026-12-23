@@ -16,20 +16,33 @@ const av = n => `<span class="av" style="background:${esc(n && n.mau || '#8d8175
 const APP = document.body.dataset.app, KHOA = 'cami_' + APP;
 let TOI = null, DM = null;
 let tokenTam = null; // máy chặn bộ nhớ trình duyệt thì giữ tạm tới khi đóng app
-const luuTru = { get: () => { try { return localStorage.getItem(KHOA) || tokenTam } catch (e) { return tokenTam } }, set: v => { tokenTam = v; try { v ? localStorage.setItem(KHOA, v) : localStorage.removeItem(KHOA) } catch (e) { } } };
+const luuTru = { get: () => { try { return localStorage.getItem(KHOA) || tokenTam } catch (e) { return tokenTam } }, set: v => { tokenTam = v; NHO.clear(); try { localStorage.removeItem(KHOA + '_dm'); v ? localStorage.setItem(KHOA, v) : localStorage.removeItem(KHOA) } catch (e) { } } };
+// Nhớ câu trả lời gần nhất của từng việc CHỈ ĐỌC, chỉ trong lúc app đang mở: hiện ngay số cũ rồi tải số mới đè lên (xem hàm ve)
+const NHO = new Map(), DOC_NHO = ['lichHen', 'hoaDon', 'khach', 'nangSuat', 'bangLuong', 'thongBao', 'tongQuan', 'soat', 'luongTatCa', 'thuChi', 'nguoiDung', 'ngayCong', 'dsDichVu'];
+let docNho = false, luotNho = 0;
+const khoaNho = (viec, p) => viec + JSON.stringify(p || {});
+const nhoLai = (viec, p, d) => { if (!DOC_NHO.includes(viec)) return; const k = khoaNho(viec, p); NHO.delete(k); NHO.set(k, JSON.stringify(d)); if (NHO.size > 60) NHO.delete(NHO.keys().next().value); };
+const layNho = (viec, p) => { luotNho++; const s = NHO.get(khoaNho(viec, p)); if (s === undefined) throw Object.assign(new Error('Chưa có'), { ma: 'THIEU_NHO' }); return JSON.parse(s); };
 let dangGoi = 0;
-async function goi(viec, p) {
-  let r; dangGoi++; document.body.classList.add('dang-goi');
-  try { const q = await fetch(window.CAMI_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ viec, token: luuTru.get() }, p)) }); r = await q.json(); }
+/** im = true: gọi ngầm, không hiện vạch đang tải */
+async function goi(viec, p, im) {
+  if (docNho) return layNho(viec, p);
+  const tk = luuTru.get(); let r; if (!im) { dangGoi++; document.body.classList.add('dang-goi'); }
+  try { const q = await fetch(window.CAMI_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ viec, token: tk }, p)) }); r = await q.json(); }
   catch (e) { throw Object.assign(new Error('Mất kết nối. Kiểm tra mạng rồi bấm lại.'), { ma: 'MANG' }); }
-  finally { if (!--dangGoi) document.body.classList.remove('dang-goi'); }
-  if (!r.ok) { if (r.ma === 'DANG_NHAP' && viec !== 'dangNhap' && viec !== 'kichHoat') { luuTru.set(null); TOI = null; manVao(r.loi); } throw Object.assign(new Error(r.loi), { ma: r.ma }); }
+  finally { if (!im && !--dangGoi) document.body.classList.remove('dang-goi'); }
+  if (!r.ok) { if (r.ma === 'DANG_NHAP' && viec !== 'dangNhap' && viec !== 'kichHoat') hetPhien(tk, r.loi); throw Object.assign(new Error(r.loi), { ma: r.ma }); }
+  if (luuTru.get() === tk) nhoLai(viec, p, r.data);
   return r.data;
 }
+/** Hết phiên: chỉ về màn đăng nhập 1 lần, và không đuổi người vừa đăng nhập lại */
+function hetPhien(tk, tin) { if (!tk || luuTru.get() !== tk) return; luuTru.set(null); TOI = null; manVao(tin); }
 /** Gộp nhiều việc 1 lần gọi: nhieu(['toi'], ['lichHen', {...}]) -> [kết quả...]. Lỗi giữa chừng: e.truoc = các kết quả đã xong */
-async function nhieu(...ds) {
-  const r = await goi('nhieu', { ds: ds.map(d => Object.assign({}, d[1], { viec: d[0] })) }), ra = [];
-  for (const x of r) { if (x.ok) { ra.push(x.data); continue; } if (x.ma === 'DANG_NHAP') { luuTru.set(null); TOI = null; manVao(x.loi); } throw Object.assign(new Error(x.loi), { ma: x.ma, truoc: ra }); }
+async function nhieu(...ds) { return nhieuIm(false, ds); }
+async function nhieuIm(im, ds) {
+  if (docNho) return ds.map(d => layNho(d[0], d[1]));
+  const tk = luuTru.get(), r = await goi('nhieu', { ds: ds.map(d => Object.assign({}, d[1], { viec: d[0] })) }, im), ra = [];
+  for (const x of r) { if (x.ok) { const d = ds[ra.length]; if (luuTru.get() === tk) nhoLai(d[0], d[1], x.data); ra.push(x.data); continue; } if (x.ma === 'DANG_NHAP') hetPhien(tk, x.loi); throw Object.assign(new Error(x.loi), { ma: x.ma, truoc: ra }); }
   return ra;
 }
 const co = q => TOI && (TOI.vaiTro === 'CHU' || TOI.quyen.includes(q)), laChu = () => TOI && TOI.vaiTro === 'CHU';
@@ -61,9 +74,25 @@ function manVao(tin) {
   $('form').onsubmit = e => { e.preventDefault(); ban($('form .nut'), async () => { try { const r = await goi('dangNhap', { dangNhap: $('#dn').value.trim(), pin: $('#pin').value, app: APP }); luuTru.set(r.token); TOI = r.toi; await vao(); } catch (x) { $('#lv').textContent = x.message; } }); };
 }
 HANH.kichHoat = () => { hop('Kích hoạt lần đầu', `<p class="mo nho">Mã kích hoạt nằm trong Google Sheet dữ liệu, tab CAI_DAT, dòng MA_KICH_HOAT. Mã chỉ dùng được 1 lần.</p><label for="km">Mã kích hoạt</label><input id="km" autocomplete="off" autocapitalize="characters" autofocus><label for="k1">Đặt mã PIN của bạn, 6 số</label><input id="k1" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"><label for="k2">Nhập lại PIN</label><input id="k2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">`, [['Kích hoạt', 'chinh', async p => { if ($('#k1', p).value !== $('#k2', p).value) throw Error('Hai lần nhập PIN không giống nhau'); const r = await goi('kichHoat', { ma: $('#km', p).value.trim(), pin: $('#k1', p).value, app: APP }); luuTru.set(r.token); TOI = r.toi; setTimeout(() => vao()); }]]); };
-async function vao(dm) { DM = dm || await goi('danhMuc'); await window.moApp(); }
+async function vao(dm) { DM = dm || await goi('danhMuc'); luuDM(); await window.moApp(); taiTruoc(); }
+// Danh mục (dịch vụ, tên nhân viên, quyền) lưu trên máy để mở app là thấy ngay; đăng xuất thì xóa. Không lưu khách hay doanh thu.
+const luuDM = () => { try { localStorage.setItem(KHOA + '_dm', JSON.stringify({ toi: TOI, dm: DM })); } catch (e) { } };
+const docDM = () => { try { const c = JSON.parse(localStorage.getItem(KHOA + '_dm')); return c && c.toi && c.dm ? c : null; } catch (e) { return null; } };
+const ngayMay = () => new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 10);
+/** Tải sẵn ngầm các mục hay mở; lỗi thì thôi, lúc bấm vào sẽ tải lại */
+const taiTruoc = () => { if (window.canTruoc) setTimeout(() => { if (TOI && DM) nhieuIm(true, window.canTruoc()).catch(() => { }); }, 400); };
 async function batDau() {
-  if (!luuTru.get()) return manVao(); $('#app').innerHTML = '<p class="xoay">Đang tải…</p>';
+  if (!luuTru.get()) return manVao();
+  const c = docDM(), so1 = d => JSON.stringify(Object.assign({}, d, { gio: 0 }));
+  if (c) {
+    TOI = c.toi; DM = c.dm; DM.homNay = ngayMay(); window.moApp();
+    try {
+      const [t, d] = await nhieuIm(true, [['toi'], ['danhMuc']]), khacT = JSON.stringify(t) !== JSON.stringify(TOI), khacD = so1(d) !== so1(DM);
+      TOI = t; DM = d; luuDM(); if ((khacT || khacD) && !$('.phu')) khacT ? await window.moApp() : await khung.lai(); taiTruoc();
+    } catch (e) { if (e.ma !== 'DANG_NHAP') bao(e.message, true); }
+    return;
+  }
+  $('#app').innerHTML = '<p class="xoay">Đang tải…</p>';
   try { const [t, d] = await nhieu(['toi'], ['danhMuc']); TOI = t; await vao(d); } catch (e) { if (e.ma !== 'DANG_NHAP') { $('#app').innerHTML = `<div class="trong"><p>${esc(e.message)}</p><br><button class="nut chinh" onclick="location.reload()">Thử lại</button></div>`; } }
 }
 HANH.dangXuat = async () => { try { await goi('dangXuat'); } catch (e) { } luuTru.set(null); TOI = null; manVao(); };
@@ -75,7 +104,27 @@ function khung(tabs, coChuong) {
   khung.lai = () => mo(khung.nay); HANH.tab = d => mo(d.t); return mo(khung.nay || tabs[0][0]);
 }
 let lanVe = 0;
-async function ve(o, f) { const l = ++lanVe; if (!o.innerHTML) o.innerHTML = '<p class="xoay">Đang tải…</p>'; try { const h = await f(); if (l === lanVe && o.isConnected && h !== undefined) o.innerHTML = h; } catch (e) { if (l === lanVe) o.innerHTML = `<div class="trong">${esc(e.message)}<br><br><button class="nut" data-a="lai">Tải lại</button></div>`; } }
+/** Vẽ 1 mục: có sẵn câu trả lời cũ thì hiện ngay, rồi tải số mới đè lên; chưa có thì hiện Đang tải */
+async function ve(o, f) {
+  const l = ++lanVe; let cu = null; document.body.classList.remove('cu');
+  docNho = true; luotNho = 0;
+  try { cu = await f(); } catch (e) { if (e.ma !== 'THIEU_NHO') console.error(e); cu = null; } finally { docNho = false; }
+  if (l !== lanVe || !o.isConnected) return;
+  if (cu !== null && cu !== undefined) { o.innerHTML = cu; if (!luotNho) return; document.body.classList.add('cu'); }
+  else o.innerHTML = '<p class="xoay">Đang tải…</p>';
+  const moi = (async () => {
+    try {
+      const h = await f(); if (l !== lanVe || !o.isConnected || h === undefined || h === cu) return;
+      const a = document.activeElement; if (cu !== null && a && o.contains(a) && a.matches('input,textarea,select')) return;   // đang gõ dở thì không vẽ đè
+      const y = scrollY, y2 = o.scrollTop; o.innerHTML = h; if (cu !== null) { scrollTo(0, y); o.scrollTop = y2; }
+    } catch (e) {
+      if (l !== lanVe || !TOI) return;
+      if (cu !== null && e.ma === 'MANG') { if (!$('.bao.loi')) bao('Mất kết nối, đang hiện số cũ', true); }
+      else o.innerHTML = `<div class="trong">${esc(e.message)}<br><br><button class="nut" data-a="lai">Tải lại</button></div>`;
+    } finally { if (l === lanVe) document.body.classList.remove('cu'); }
+  })();
+  if (cu === null) await moi;
+}
 HANH.lai = () => khung.lai();
 HANH.taiKhoan = () => { hop('Tài khoản', `<div class="hang" style="margin-bottom:14px">${av(TOI)}<div><b>${esc(TOI.ten)}</b><div class="mo nho">${{ CHU: 'Chủ tiệm', TN: 'Thu ngân', NV: 'Chuyên viên' }[TOI.vaiTro]}</div></div></div><div class="the ds"><button data-a="doiPin">Đổi mã PIN</button><button data-a="dangXuat" class="do">Đăng xuất</button></div>`); };
 

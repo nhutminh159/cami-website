@@ -1,6 +1,7 @@
 'use strict';
 let kyB = 'homnay', kyL = 'homnay', locHD = '', thangB, manB = '';
 window.moApp = () => { thangB = DM.homNay.slice(0, 7); manB = ''; const dt = co('xemDoanhThu'); return khung([['nha', 'nha', 'Tổng quan', dt ? veTong : veNhaNV], ['lich', 'lich', 'Lịch hẹn', veLichB], ['hd', 'hd', 'Hóa đơn', veHDB], ...(dt ? [['bc', 'bc', 'Báo cáo', veBC]] : [['khach', 'nguoi', 'Khách', () => veKhach()]]), ...(laChu() ? [['them', 'them', 'Thêm', veThem]] : [])]); };
+window.canTruoc = () => [['hoaDon', Object.assign({ trangThai: '', kemTreo: false }, khoang('homnay'))], ['lichHen', { tu: DM.homNay, den: DM.homNay }], ...(laChu() ? [['luongTatCa', { thang: DM.homNay.slice(0, 7) }], ['khach', { q: '' }]] : [])];
 HANH.ky = d => { if (khung.nay === 'nha' || khung.nay === 'bc') kyB = d.k; else kyL = d.k; return khung.lai(); };
 const soSanh = (a, b) => { if (!b) return ''; const p = Math.round((a - b) / b * 100); return `<span class="nho ${p >= 0 ? 'xanh' : 'do'}">${p >= 0 ? '▲' : '▼'} ${Math.abs(p)}% so với kỳ trước</span>`; };
 const cs = (n, v, x) => `<div class="the chiso"><span class="mo nho">${n}</span><b class="so">${v}</b>${x || ''}</div>`;

@@ -10,14 +10,16 @@ window.moApp = async () => {
   $('#app').innerHTML = `${DM.thu ? '<div class="thu">Bản thử, khách hàng và số liệu đều là giả</div>' : ''}<div class="q ${DM.thu ? 'co-thu' : ''}"><nav class="ben"><img src="icon/quay-192.png" alt="CAMI">${M.map(m => `<button data-a="mucQ" data-t="${m[0]}">${ic(m[1])}${m[2]}</button>`).join('')}<button class="day" data-a="taiKhoan">${ic('nguoi')}Tài khoản</button></nav><main class="chinhq" id="cq"></main></div>`;
   khung.lai = () => veQ(); await veQ(); clearInterval(window.tIn); if (co('inHD')) window.tIn = setInterval(xemLenhIn, 10000);
 };
+window.canTruoc = () => [['hoaDon', khoang('homnay')], ['lichHen', { tu: DM.homNay }], ['khach', { q: '' }], ['soat', { tu: congNgay(DM.homNay, -6), den: DM.homNay }], ['thuChi', khoang('homnay')]];
 HANH.mucQ = d => { tQ = d.t; return veQ(); };
 async function veQ() { $$('.ben button').forEach(b => b.classList.toggle('on', b.dataset.t === tQ)); const o = $('#cq'); o.classList.toggle('sat', tQ === 'ban'); const f = { ban: veBan, lich: veLich, hd: veHD, khach: veKhach, tc: veTC, soat: veSoat }[tQ]; await ve(o, async () => { const h = await f(); return tQ === 'ban' ? h : `<div class="rongq">${h}</div>`; }); }
 let dangIn = false;
-async function xemLenhIn() { if (dangIn || !TOI || $('.phu')) return; dangIn = true; try { for (const l of await goi('choIn')) await inHD(l.hoaDon, l.id); } catch (e) { } dangIn = false; }
+async function xemLenhIn() { if (dangIn || !TOI || $('.phu')) return; dangIn = true; try { for (const l of await goi('choIn', undefined, true)) await inHD(l.hoaDon, l.id); } catch (e) { } dangIn = false; }
 
 // ===== Bàn thu ngân =====
 async function veBan() {
   TREO = sanTreo || await goi(...TREO_Q()); sanTreo = null;
+  const tu = TREO.find(h => h.id === B.id); if (tu && !B.moi && !B.sua && Number(tu.pb) > Number(B.pb)) B = tuHD(tu);   // máy khác vừa sửa hóa đơn đang mở
   const nh = [...new Set(DM.dichVu.map(d => d.nhom))];
   return `<div class="ban"><section class="dvu"><div class="mo-hd"><button data-a="billMoi" class="${B.moi ? 'on' : ''}"><b>+ Hóa đơn mới</b></button>${TREO.map(h => `<button data-a="moTreo" data-id="${h.id}" class="${h.id === B.id ? 'on' : ''}"><b>${esc(h.tenKhach)}</b><br><span class="mo so">${h.gio}${h.ngay !== DM.homNay ? ' ' + ngayGon(h.ngay) : ''} · ${tien(h.tong)}</span></button>`).join('')}</div>${nh.map(n => `<h2 style="margin-bottom:8px">${esc(n)}</h2><div class="luoi">${DM.dichVu.filter(d => d.nhom === n).map(d => `<button data-a="themDV" data-id="${d.id}"><b>${esc(d.ten)}</b><span class="so">${tien(d.gia)}</span></button>`).join('')}</div>`).join('')}</section><aside class="bill" id="bill">${htmlBill()}</aside></div>`;
 }
@@ -47,7 +49,7 @@ HANH.chonKhach = () => {
 const TREO_Q = () => ['hoaDon', { tu: DM.homNay, kemTreo: true, trangThai: 'CHUA_TT' }];
 const guiBill = () => ['luuHoaDon', { id: B.id, khoa: B.moi ? 1 : undefined, pb: B.moi ? undefined : B.pb, khach: B.khach, dong: B.dong.map(d => ({ id: d.id, dvId: d.dvId, nvId: d.nvId, giamLoai: d.giamLoai, giamGT: d.giamGT, suaTay: d.suaTay, tyLe: d.tyLe })), giamLoai: B.giamLoai, giamGT: B.giamGT, ghiChu: B.ghiChu, lichHenId: B.lichHenId }];
 /** Lưu hóa đơn (nếu có sửa) rồi làm thêm các việc khác trong cùng 1 lần gọi */
-async function luuBill(...them) { const can = B.moi || B.sua; let r; if (!can && !them.length) return []; try { r = await nhieu(...(can ? [guiBill()] : []), ...them); } catch (e) { if (can && e.truoc && e.truoc[0]) B = tuHD(e.truoc[0]); throw e; } if (can) B = tuHD(r.shift()); return r; }
+async function luuBill(...them) { const b0 = B, can = B.moi || B.sua; let r; if (!can && !them.length) return []; document.body.classList.add('dang-luu'); try { r = await nhieu(...(can ? [guiBill()] : []), ...them); } catch (e) { if (can && B === b0 && e.truoc && e.truoc[0]) B = tuHD(e.truoc[0]); throw e; } finally { document.body.classList.remove('dang-luu'); } if (can) { const h = r.shift(); if (B === b0) B = tuHD(h); } return r; }
 HANH.luuBill = async () => { [sanTreo] = await luuBill(TREO_Q()); bao('Đã lưu ' + B.ma); await veQ(); };
 HANH.inTam = async () => { await luuBill(); await inHD(await goi('hoaDon1', { id: B.id })); veBill(); };
 HANH.huyBill = () => huyHD(B).then(r => { if (r) { B = billMoi(); return veQ(); } });
@@ -60,17 +62,30 @@ window.moHDTuLich = async l => {
   tQ = 'ban'; await veQ();
 };
 HANH.thu = async () => {
-  const [k] = await luuBill(['kiemTraHD', { id: B.id }]); veBill();
-  const tong = tinhBill().tong; let boTrung = false, boThieu = false;
-  if (k.trung.length) { if (!await hoi('Có thể bị thu 2 lần', `${B.khach.ten} hôm nay đã có hóa đơn cùng dịch vụ: ${k.trung.map(x => x.ma + ' lúc ' + x.gio).join(', ')}. Đây có phải lượt khác không?`, 'Đúng, lượt khác')) return veQ(); boTrung = true; }
-  if (k.thieuNV.length) { if (!await hoi('Chưa xếp nhân viên', `Chưa chọn người làm cho: ${k.thieuNV.join(', ')}. Thu tiền luôn thì không ai được tính hoa hồng.`, 'Vẫn thu tiền', 'xoa')) return veQ(); boThieu = true; }
+  let tong = tinhBill().tong, boTrung = false, boThieu = false;
+  // mở hộp thu tiền ngay, lưu và kiểm tra trùng chạy ngầm; nút thu tiền chờ kiểm tra xong mới gửi
+  const luu = luuBill(['kiemTraHD', { id: B.id }]);
   const lam = [...new Set(B.dong.map(d => d.nvId).filter(Boolean))], nvTip = lam.length ? lam : DM.nhanVien.map(n => n.id); let kieu = 'tienMat';
-  const p = hop('Thu tiền ' + B.ma, `<div class="ttoan"><div><div class="dong"><span class="mo">Khách</span><b>${esc(B.khach.ten)}</b></div><div class="dong"><span class="mo">Tiền dịch vụ</span><b class="so">${tien(tong)}</b></div><h3 style="margin-top:12px">Tip cho nhân viên</h3>${nvTip.map(i => `<div class="hang" style="margin-top:8px"><span class="gian">${esc(tenNV(i))}</span><input data-tien data-tip="${i}" inputmode="numeric" placeholder="0" style="width:140px" aria-label="Tip ${esc(tenNV(i))}"></div>`).join('')}<div class="dong tong" style="margin-top:14px"><span>Khách trả</span><span class="so" id="kp"></span></div></div><div><h3>Hình thức</h3><div class="chon" id="ht" style="flex-wrap:wrap">${HT.map(t => `<button data-h="${t[0]}">${t[1]}</button>`).join('')}<button data-h="chia">Chia nhiều cách</button></div><div id="hc"></div></div></div>`, [['Thu tiền, không in', '', () => xong(false)], ['Thu tiền và in', 'chinh', () => xong(true)]], { rong: true, giu: true, khiDong: () => veQ() });
+  const p = hop('Thu tiền ' + (B.ma || ''), `<div class="ttoan"><div><div class="dong"><span class="mo">Khách</span><b>${esc(B.khach.ten)}</b></div><div class="dong"><span class="mo">Tiền dịch vụ</span><b class="so" id="td2">${tien(tong)}</b></div><h3 style="margin-top:12px">Tip cho nhân viên</h3>${nvTip.map(i => `<div class="hang" style="margin-top:8px"><span class="gian">${esc(tenNV(i))}</span><input data-tien data-tip="${i}" inputmode="numeric" placeholder="0" style="width:140px" aria-label="Tip ${esc(tenNV(i))}"></div>`).join('')}<div class="dong tong" style="margin-top:14px"><span>Khách trả</span><span class="so" id="kp"></span></div></div><div><h3>Hình thức</h3><div class="chon" id="ht" style="flex-wrap:wrap">${HT.map(t => `<button data-h="${t[0]}">${t[1]}</button>`).join('')}<button data-h="chia">Chia nhiều cách</button></div><div id="hc"></div></div></div>`, [['Thu tiền, không in', '', () => xong(false)], ['Thu tiền và in', 'chinh', () => xong(true)]], { rong: true, giu: true, khiDong: () => { luu.catch(() => { }).then(() => veQ()); } });
   const tip = () => $$('[data-tip]', p).map(x => ({ nvId: x.dataset.tip, soTien: docSo(x.value) })).filter(x => x.soTien), phai = () => tong + tip().reduce((t, x) => t + x.soTien, 0);
   const ve1 = dl => { $('#kp', p).textContent = tien(phai()); if (dl) { $$('[data-h]', p).forEach(b => b.classList.toggle('on', b.dataset.h === kieu)); $('#hc', p).innerHTML = kieu === 'chia' ? HT.map(t => `<label for="c${t[0]}">${t[1]}</label><input id="c${t[0]}" data-tien inputmode="numeric">`).join('') + '<p class="nho" id="con" style="margin-top:8px"></p>' : kieu === 'tienMat' ? `<label for="kd2">Khách đưa</label><input id="kd2" data-tien inputmode="numeric"><div class="chon" style="padding-top:8px">${[...new Set([phai(), Math.ceil(phai() / 5e4) * 5e4, Math.ceil(phai() / 1e5) * 1e5, 5e5].filter(n => n >= phai()))].map(n => `<button data-dua="${n}">${tien(n)}</button>`).join('')}</div><div class="dong"><span>Tiền thừa trả khách</span><b class="so" id="thua">0đ</b></div>` : '<p class="mo">Kiểm tra máy đã nhận đủ tiền rồi bấm thu tiền.</p>'; } if (kieu === 'chia') { const c = phai() - HT.reduce((t, x) => t + docSo($('#c' + x[0], p).value), 0); $('#con', p).innerHTML = c ? `<span class="do">${c > 0 ? 'Còn thiếu ' : 'Dư '}${tien(Math.abs(c))}</span>` : '<span class="xanh">Đã đủ tiền</span>'; } if (kieu === 'tienMat') { const d = docSo($('#kd2', p).value); $('#thua', p).textContent = tien(d > phai() ? d - phai() : 0); } };
   p.addEventListener('click', e => { const h = e.target.closest('[data-h]'), d = e.target.closest('[data-dua]'); if (h) { kieu = h.dataset.h; ve1(true); } if (d) { $('#kd2', p).value = Number(d.dataset.dua).toLocaleString('vi-VN'); ve1(); } });
   p.addEventListener('input', e => setTimeout(() => ve1(e.target.dataset.tip && kieu === 'tienMat'))); ve1(true);
+  const kiem = (async () => {
+    const [k] = await luu; if (!p.isConnected) return false;
+    veBill(); $('h2', p).textContent = 'Thu tiền ' + B.ma;
+    if (tinhBill().tong !== tong) { tong = tinhBill().tong; $('#td2', p).textContent = tien(tong); ve1(true); bao('Tổng tiền vừa được cập nhật'); }
+    const hoiThem = async () => {
+      if (k.trung.length) { if (!await hoi('Có thể bị thu 2 lần', `${B.khach.ten} hôm nay đã có hóa đơn cùng dịch vụ: ${k.trung.map(x => x.ma + ' lúc ' + x.gio).join(', ')}. Đây có phải lượt khác không?`, 'Đúng, lượt khác')) return false; boTrung = true; }
+      if (k.thieuNV.length) { if (!await hoi('Chưa xếp nhân viên', `Chưa chọn người làm cho: ${k.thieuNV.join(', ')}. Thu tiền luôn thì không ai được tính hoa hồng.`, 'Vẫn thu tiền', 'xoa')) return false; boThieu = true; }
+      return true;
+    };
+    if (await hoiThem()) return true;
+    p.dong(); return false;
+  })();
+  kiem.catch(e => { if (p.isConnected) { p.dong(); bao(e.message, true); } });
   async function xong(coIn) {
+    if (!await kiem) return false;
     const g = { tienMat: 0, chuyenKhoan: 0, quetThe: 0 }; if (kieu === 'chia') HT.forEach(t => g[t[0]] = docSo($('#c' + t[0], p).value)); else g[kieu] = phai();
     if (kieu === 'tienMat') { const d = docSo($('#kd2', p).value); if (d && d < phai()) throw Error('Khách đưa còn thiếu ' + tien(phai() - d)); }
     const [h, tr] = await nhieu(['thanhToan', Object.assign({ id: B.id, pb: B.pb, tips: tip(), boQuaTrung: boTrung, boQuaThieu: boThieu }, g)], TREO_Q()); sanTreo = tr; B = billMoi(); bao('Đã thu ' + tien(Number(h.tong) + Number(h.tip)) + ' cho ' + h.ma); if (coIn && co('inHD')) await inHD(h);

@@ -1,6 +1,7 @@
 'use strict';
 let TB = [], kyC = 'homnay', lichC = 'homnay', thangC;
 window.moApp = async () => { thangC = DM.homNay.slice(0, 7); await khung([['nha', 'nha', 'Trang chủ', veNha], ['lich', 'lich', 'Lịch hẹn', veLichC], ...(co('taoHD') ? [['tao', 'cong', 'Tạo HĐ', veTao, 'Tạo hóa đơn']] : []), ['ns', 'bc', 'Năng suất', veNS], ['luong', 'luong', 'Lương', veLuongC, 'Lương và ngày công']], true); const chamTB = r => { let x = ''; try { x = localStorage.getItem('cami_tb_' + TOI.id) || ''; } catch (e) { } if (r[0] && r[0].luc > x) $('#cham').className = 'cham'; }; chamTB(TB); };
+window.canTruoc = () => [['lichHen', { tu: DM.homNay, den: DM.homNay, cuaToi: true }], ['bangLuong', { thang: DM.homNay.slice(0, 7) }]];
 HANH.ky = d => { kyC = d.k; return khung.lai(); };
 const o = (n, v) => `<div class="the chiso"><span class="mo nho">${n}</span><b class="so">${v}</b></div>`;
 async function veNha() {
