@@ -107,6 +107,8 @@ let lanVe = 0;
 /** Vẽ 1 mục: có sẵn câu trả lời cũ thì hiện ngay, rồi tải số mới đè lên; chưa có thì hiện Đang tải */
 async function ve(o, f) {
   const l = ++lanVe; let cu = null; document.body.classList.remove('cu');
+  // Lượt lấy số đã nhớ chạy gọn trong 1 nhịp riêng của trình duyệt: không lượt gọi máy chủ nào khác chen vào lúc docNho đang bật
+  await new Promise(r => setTimeout(r)); if (l !== lanVe || !o.isConnected) return;
   docNho = true; luotNho = 0;
   try { cu = await f(); } catch (e) { if (e.ma !== 'THIEU_NHO') console.error(e); cu = null; } finally { docNho = false; }
   if (l !== lanVe || !o.isConnected) return;
