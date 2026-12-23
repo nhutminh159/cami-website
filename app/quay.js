@@ -96,7 +96,7 @@ HANH.thu = async () => {
 HANH.ky = d => { kyQ = d.k; return veQ(); };
 HANH.ngayQ = d => { ngayL = d.n === '0' ? DM.homNay : congNgay(ngayL, Number(d.n)); return veQ(); };
 async function veLich() {
-  const ds = await taiLich({ tu: ngayL }), cot = [...DM.nhanVien, { id: '', ten: 'Chưa xếp' }];
+  const ds = await taiLich({ tu: ngayL }), cot = [...DM.nhanVien, ...(DM.nhanVienCu || []).map(n => ({ id: n.id, ten: n.ten + ' (đã nghỉ)' })), { id: '', ten: 'Chưa xếp' }];
   return `<div class="hang" style="margin-bottom:14px"><button class="nut be" data-a="ngayQ" data-n="-1" aria-label="Ngày trước">${ic('trai')}</button><h2>${thu(ngayL)}, ${ngayVN(ngayL)}</h2><button class="nut be" data-a="ngayQ" data-n="1" aria-label="Ngày sau">${ic('phai')}</button><button class="nut be" data-a="ngayQ" data-n="0">Hôm nay</button><span class="gian"></span>${co('suaLich') ? '<button class="nut chinh" data-a="themLich">+ Đặt lịch</button>' : ''}</div>${ds.length ? cot.map(c => { const x = ds.filter(l => (l.nvId || '') === c.id); return x.length ? `<h3 style="margin:14px 2px 6px">${esc(c.ten)} · ${x.length} lịch</h3><div class="the ds">${x.map(dongLich).join('')}</div>` : ''; }).join('') : '<div class="the trong">Ngày này chưa có lịch hẹn.</div>'}`;
 }
 async function veHD() {
