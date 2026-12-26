@@ -54,7 +54,7 @@ ${hn ? `<div class="the"><span class="mo nho">Thu nhập hôm nay, ${thu(nay)} $
 <h2>Cách tính</h2><div class="the">${r.luongCungThang || r.luongCungSua ? dong('Lương cứng', tien(r.luongCung), r.luongCungCuoi ? sau : '') : ''}${dong('Hoa hồng dịch vụ', tien(r.hoaHong), r.luot + ' lượt' + (r.luotTangCa ? ', ' + r.luotTangCa + ' lượt tăng ca' : ''))}${dong('Tip tiệm đang giữ hộ', tien(r.tipCon), `khách cho ${tien(r.tip)}, đã nhận ${tien(r.tipDua)}`)}${r.thuong ? dong('Thưởng', tien(r.thuong)) : ''}${r.phat ? dong('Phạt', tru(r.phat)) : ''}${r.tamUng ? dong('Tạm ứng', tru(r.tamUng)) : ''}${r.troCap ? dong('Trợ cấp', tien(r.troCap), sau) : ''}${r.chuyenCan ? dong('Chuyên cần', tien(r.chuyenCan), sau) : ''}</div>
 <h2>Từng ngày</h2>${r.tungNgay.length ? `<div class="the ds">${r.tungNgay.map(x => `<button data-ng="${x.ngay}" aria-expanded="false"><span class="gian"><b>${thu(x.ngay)}, ${ngay(x.ngay)}</b><br><span class="mo nho">${x.nghi >= 1 ? 'Nghỉ' : x.luot + ' lượt' + (x.nghi ? ', nghỉ ' + String(x.nghi).replace('.', ',') + ' ngày' : '') + (x.tip ? ', tip ' + tien(x.tip) : '')}</span></span><b class="so">${tien(x.cong)}</b><i class="mui"></i></button>`).join('')}</div>` : '<div class="the mo">Tháng này chưa có ngày làm.</div>'}
 ${r.chiTiet.length ? `<h2>Nghỉ, thưởng, phạt, tạm ứng, trả lương</h2><div class="the ds">${r.chiTiet.map(x => `<div class="r"><span class="gian"><b>${LOAI[x.loai] || ''}</b><br><span class="mo nho">${ngay(x.ngay)}${x.ghiChu ? ' · ' + esc(x.ghiChu) : ''}</span></span><b class="so">${x.loai === 'NGHI' ? String(x.soLuong).replace('.', ',') + ' ngày' : tien(x.soTien)}</b></div>`).join('')}</div>` : ''}
-<h2>Tài khoản</h2><div class="the" id="tk"><button class="nut" data-doi>Đổi mật khẩu</button></div><p class="mo nho">Đây là số liệu riêng của bạn. Xem trên máy người khác thì nhớ bấm Đăng xuất.</p></main>`;
+<p class="mo nho" style="margin-top:18px">Muốn đổi mật khẩu thì nhắn chủ tiệm. Đây là số liệu riêng của bạn. Xem trên máy người khác thì nhớ bấm Đăng xuất.</p></main>`;
   }
   async function moNgay(b) {
     const mo = b.getAttribute('aria-expanded') === 'true'; b.setAttribute('aria-expanded', String(!mo)); if (mo) { b.nextElementSibling.remove(); return; }
@@ -62,16 +62,11 @@ ${r.chiTiet.length ? `<h2>Nghỉ, thưởng, phạt, tạm ứng, trả lương<
     try { const r = await goi('nangSuat', { tu: b.dataset.ng, den: b.dataset.ng }); h.innerHTML = r.ds.map(x => dong(x.dv.map(d => `${esc(d.ten)} <span class="mo nho">${String(d.tyLe).replace('.', ',')}%${d.tangCa ? ', tăng ca' : ''}</span>`).join('<br>'), `<b class="xanh">+${tien(x.hoaHong)}</b>${x.tip ? `<br><span class="mo nho">tip ${tien(x.tip)}</span>` : ''}`, x.gio + ' · ' + esc(x.ma))).join('') || '<span class="mo">Không có lượt phục vụ.</span>'; }
     catch (e) { h.textContent = e.message; }
   }
-  function doiMK() {
-    $('#tk').innerHTML = `<form><input type="text" autocomplete="username" value="${esc(TOI.dangNhap)}" hidden>${oMK('m1', 'Mật khẩu đang dùng', 'current-password')}${oMK('m2', 'Mật khẩu mới', 'new-password')}<p class="loi" role="alert"></p><button class="nut chinh">Lưu mật khẩu mới</button></form>`; $('#m1').focus();
-    gui($('#tk form'), async () => { await goi('doiPin', { cu: $('#m1').value, moi: $('#m2').value }); $('#tk').innerHTML = '<b class="xanh">Đã đổi mật khẩu.</b><br><span class="mo nho">Lần sau vào app ở tiệm cũng dùng mật khẩu mới này.</span>'; });
-  }
   app.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if (d.hien) { const i = $('#' + d.hien), h = i.type === 'password'; i.type = h ? 'text' : 'password'; b.textContent = h ? 'Ẩn' : 'Hiện'; }
     else if (d.th) { thang = congThang(thang, Number(d.th)); xem(); }
     else if (d.ng) moNgay(b);
-    else if (d.doi !== undefined) doiMK();
     else if (d.lai !== undefined) mo();
     else if (d.ra !== undefined) { const p = goi('dangXuat').catch(() => 0); p.then(() => { token.set(null); TOI = null; vao(''); }); }
   });
