@@ -179,6 +179,19 @@ button { font-family: inherit; cursor: pointer; border: none; background: none; 
   box-shadow: 0 6px 18px rgba(201,151,26,.35), 0 0 26px 6px rgba(228,184,74,.4);
 }
 
+/* Màn hình vừa: thu gọn để menu không xuống dòng */
+.nav-links a { white-space: nowrap; }
+@media (min-width: 769px) and (max-width: 1120px) {
+  .nav-links { gap: 18px; }
+  .nav-links a:not(.nav-cta) { font-size: .82rem; }
+  .nav-links a.nav-cta { padding: 11px 18px; }
+}
+@media (min-width: 769px) and (max-width: 900px) {
+  .nav-links { gap: 10px; }
+  .nav-links a:not(.nav-cta) { font-size: .78rem; }
+  .nav-bar .brand-text small { display: none; }
+}
+
 .burger {
   display: none; flex-direction: column; gap: 5px; padding: 6px;
 }
